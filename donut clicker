@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Donut Clicker</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body{background:radial-gradient(circle at 30% 20%,#2b1055,#090015 60%,#000);color:white;font-family:sans-serif;overflow-x:hidden}
+body::before{content:"";position:fixed;inset:0;background-image:radial-gradient(2px 2px at 20% 30%,rgba(255,255,255,.3) 50%,transparent 51%),radial-gradient(1px 1px at 70% 60%,rgba(255,255,255,.25) 50%,transparent 51%),radial-gradient(2px 2px at 40% 80%,rgba(255,255,255,.2) 50%,transparent 51%),radial-gradient(1px 1px at 85% 25%,rgba(255,255,255,.25) 50%,transparent 51%);animation:stars 60s linear infinite;pointer-events:none}
+@keyframes stars{from{transform:translateY(0)}to{transform:translateY(-2000px)}}
+  .donut{font-size:120px;cursor:pointer;transition:transform .1s;user-select:none;-webkit-user-select:none;-ms-user-select:none}
+  .donut:active{transform:scale(0.9)}
+</style>
+</head>
+<body class="min-h-screen flex">
+
+<!-- LEFT GAME AREA -->
+<div class="flex-1 flex flex-col items-center justify-center text-center relative backdrop-blur-sm">
+
+<div class="absolute top-6 right-6 space-x-2">
+  <button id="infoBtn" class="bg-gray-700 hover:bg-gray-600 px-4 py-2 rounded-xl">ℹ Info</button>
+  <button id="cheatBtn" class="bg-yellow-600 hover:bg-yellow-500 px-4 py-2 rounded-xl">🧪 Cheat</button>
+</div>
+
+<h1 class="text-5xl font-bold mb-6">🍩 Donut Clicker</h1>
+<p class="text-xl mb-2">Money: $<span id="score">0</span></p>
+<p class="text-sm text-gray-400 mb-1">Level: <span id="level">1</span></p>
+<p class="text-sm text-gray-400 mb-4">Goal: $<span id="goalText">5000</span></p>
+
+<div id="donut" class="donut" draggable="false">🍩</div>
+
+<h2 id="win" class="text-4xl font-bold text-green-400 mt-10 hidden">LEVEL COMPLETE 🎉</h2>
+
+<div id="foxy" class="hidden fixed inset-0 bg-black flex items-center justify-center z-50">
+  <img src="https://i.imgur.com/5QF6K9Q.gif" class="w-full h-full object-cover">
+  <audio id="foxySound" src="https://www.myinstants.com/media/sounds/foxy-jumpscare.mp3"></audio>
+</div>
+
+</div>
+
+<!-- RIGHT SIDEBAR -->
+<div class="w-80 bg-white/10 backdrop-blur-xl border-l border-white/10 p-6 overflow-y-auto">
+  <h2 class="text-2xl font-bold mb-2">Production</h2>
+  <p class="text-green-400 mb-6">$<span id="persec">0</span> per second</p>
+
+  <h2 class="text-2xl font-bold mb-4">Upgrades</h2>
+  <div id="shop" class="space-y-3"></div>
+</div>
+
+<!-- Info Modal -->
+<div id="infoModal" class="hidden fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center">
+  <div class="bg-gray-900 p-8 rounded-2xl max-w-md text-left">
+    <h2 class="text-3xl font-bold mb-4">Upgrade Info</h2>
+    <ul class="space-y-2 text-gray-300">
+      <li><b>Sugar Boost</b> — small passive income</li>
+      <li><b>Auto Baker</b> — steady donut production</li>
+      <li><b>Donut Factory</b> — strong automatic income</li>
+      <li><b>Golden Bakery</b> — massive late-game income</li>
+    </ul>
+    <button id="closeInfo" class="mt-6 bg-pink-500 px-6 py-2 rounded-xl">Close</button>
+  </div>
+</div>
+
+<!-- Cheat Modal -->
+<div id="payModal" class="hidden fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center">
+  <div class="bg-gray-900 p-8 rounded-2xl max-w-md text-center">
+    <h2 class="text-3xl font-bold mb-4">Cheat Console</h2>
+    <input id="code" placeholder="Enter code" class="text-black px-3 py-2 rounded mb-4 w-full">
+    <button id="redeemBtn" class="bg-green-500 px-6 py-2 rounded-xl">Enter</button>
+    <button id="closeShop" class="ml-3 bg-gray-600 px-6 py-2 rounded-xl">Close</button>
+  </div>
+</div>
+
+<script>
+let score=0, income=0, level=1, goal=5000, completing=false;
+
+const upgrades=[
+ {name:"Sugar Boost",cost:15,income:0.2,count:0,color:"bg-purple-500"},
+ {name:"Auto Baker",cost:50,income:1,count:0,color:"bg-pink-500"},
+ {name:"Donut Factory",cost:100,income:2,count:0,color:"bg-blue-500"},
+ {name:"Golden Bakery",cost:1000,income:10,count:0,color:"bg-yellow-500 text-black"}
+];
+
+const $=id=>document.getElementById(id);
+
+function renderShop(){
+ const shop=$("shop"); shop.innerHTML="";
+ upgrades.forEach((u,i)=>{
+   const b=document.createElement("button");
+   b.className=`${u.color} px-4 py-3 rounded-xl w-full`;
+   b.innerHTML=`${u.name}<br>$${Math.floor(u.cost)} (Owned: ${u.count})`;
+   b.onclick=()=>buy(i);
+   shop.appendChild(b);
+ });
+}
+
+function update(){
+ $("score").innerText=Math.floor(score);
+ $("persec").innerText=(Math.floor(income*10)/10);
+ $("level").innerText=level;
+ $("goalText").innerText=goal;
+ if(score>=goal&&!completing)completeLevel();
+ renderShop();
+ save();
+}
+
+function clickDonut(){score+=1;update();}
+
+function buy(i){
+ const u=upgrades[i];
+ if(score>=u.cost){score-=u.cost;income+=u.income;u.count++;u.cost*=1.15;}
+ update();
+}
+
+function redeem(){if($("code").value.trim()==="1111"){score+=5000;income+=25;}update();}
+
+function foxyScare(){const j=$("foxy");j.classList.remove("hidden");$("foxySound").play().catch(()=>{});setTimeout(()=>j.classList.add("hidden"),3000);}
+
+function completeLevel(){
+ completing=true;
+ $("win").classList.remove("hidden");
+ if(level===1){
+   foxyScare();
+   setTimeout(()=>{level=2;goal=20000;score=0;$("win").classList.add("hidden");completing=false;update();},3000);
+ }
+}
+
+function save(){localStorage.setItem("donutSave",JSON.stringify({score,income,level,goal,upgrades}));}
+function load(){try{const d=JSON.parse(localStorage.getItem("donutSave"));if(!d)return;score=d.score||0;income=d.income||0;level=d.level||1;goal=d.goal||5000;d.upgrades?.forEach((u,i)=>{if(upgrades[i]){upgrades[i].cost=u.cost;upgrades[i].count=u.count;}});}catch{}}
+
+setInterval(()=>{score+=income;update();},1000);
+setInterval(save,10000);
+window.addEventListener("beforeunload",save);
+
+// DOM wiring
+document.addEventListener("DOMContentLoaded",()=>{
+ $("donut").addEventListener("click",clickDonut);
+ $("infoBtn").onclick=()=>$("infoModal").classList.remove("hidden");
+ $("closeInfo").onclick=()=>$("infoModal").classList.add("hidden");
+ $("cheatBtn").onclick=()=>$("payModal").classList.remove("hidden");
+ $("closeShop").onclick=()=>$("payModal").classList.add("hidden");
+ $("redeemBtn").onclick=redeem;
+ load();
+ update();
+});
+</script>
+</body>
+</html>
